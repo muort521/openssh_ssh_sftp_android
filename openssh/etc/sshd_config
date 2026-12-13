@@ -1,0 +1,49 @@
+# OpenSSH Server Configuration for Android (Magisk Module)
+# Port is overridden by -p flag in service.sh
+Port 22
+AddressFamily any
+ListenAddress 0.0.0.0
+ListenAddress ::
+
+# Host keys
+HostKey /data/adb/openssh/etc/ssh_host_rsa_key
+HostKey /data/adb/openssh/etc/ssh_host_ecdsa_key
+HostKey /data/adb/openssh/etc/ssh_host_ed25519_key
+
+# Authentication
+PermitRootLogin yes
+PasswordAuthentication yes
+PubkeyAuthentication yes
+AuthorizedKeysFile /data/adb/openssh/home/.ssh/authorized_keys
+StrictModes no
+PermitEmptyPasswords no
+MaxAuthTries 6
+LoginGraceTime 30
+
+# PAM is not available (compiled without PAM support, no directive needed)
+
+# Logging
+SyslogFacility AUTH
+LogLevel INFO
+
+# SFTP subsystem
+Subsystem sftp /data/adb/openssh/bin/sftp-server -u 0002
+
+# Process management
+PidFile /data/adb/openssh/sshd.pid
+
+# Session settings
+X11Forwarding no
+AllowTcpForwarding yes
+AllowAgentForwarding yes
+PrintMotd no
+PrintLastLog no
+TCPKeepAlive yes
+ClientAliveInterval 60
+ClientAliveCountMax 3
+UseDNS no
+
+# Ciphers - prefer AES-GCM and ChaCha20
+Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr
+MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512,hmac-sha2-256
+KexAlgorithms curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521

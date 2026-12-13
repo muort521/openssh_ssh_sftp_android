@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SSH 管理</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: #f0f2f5;
+  color: #333;
+  padding: 16px;
+  -webkit-tap-highlight-color: transparent;
+}
+.card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+.card h2 {
+  font-size: 16px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.status-dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.status-dot.ok { background: #52c41a; }
+.status-dot.err { background: #ff4d4f; }
+.status-dot.unknown { background: #d9d9d9; }
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid #f0f0f0;
+  font-size: 14px;
+}
+.info-row:last-child { border-bottom: none; }
+.info-label { color: #999; }
+.info-value { color: #333; font-weight: 500; }
+.info-value.ok { color: #52c41a; }
+.info-value.err { color: #ff4d4f; }
+.info-value.clickable { color: #1890ff; text-decoration: underline; cursor: pointer; }
+input[type="password"], input[type="text"] {
+  width: 100%;
+  padding: 12px 14px;
+  border: 2px solid #e8e8e8;
+  border-radius: 8px;
+  font-size: 16px;
+  margin-bottom: 12px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+input:focus { border-color: #1890ff; }
+.btn {
+  width: 100%;
+  padding: 14px;
+  border: none;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.1s, opacity 0.15s, box-shadow 0.15s;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+}
+.btn:active {
+  transform: scale(0.95);
+  opacity: 0.6;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+}
+.btn-primary { background: #1890ff; color: #fff; }
+.btn-warning { background: #faad14; color: #fff; }
+.btn-danger { background: #ff4d4f; color: #fff; }
+.btn-gray { background: #666; color: #fff; }
+.btn-green { background: #52c41a; color: #fff; }
+.btn-outline { background: #fff; color: #666; border: 2px solid #d9d9d9; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.result {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  display: none;
+}
+.result.success { background: #f6ffed; color: #389e0d; border: 1px solid #b7eb8f; }
+.result.error { background: #fff2f0; color: #cf1322; border: 1px solid #ffa39e; }
+.result.show { display: block; }
+.section-title {
+  font-size: 13px;
+  color: #999;
+  margin-bottom: 8px;
+  margin-top: 4px;
+}
+.error-banner {
+  background: #fff2f0;
+  border: 1px solid #ffa39e;
+  color: #cf1322;
+  padding: 16px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  font-size: 14px;
+  display: none;
+}
+.error-banner.show { display: block; }
+.modal-overlay {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.5);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 999;
+}
+.modal-overlay.show { display: flex; }
+.modal-box {
+  background: #fff;
+  border-radius: 12px;
+  padding: 24px;
+  width: 85%;
+  max-width: 320px;
+}
+.modal-box h3 {
+  font-size: 16px;
+  margin-bottom: 16px;
+}
+.modal-box input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 2px solid #e8e8e8;
+  border-radius: 8px;
+  font-size: 16px;
+  outline: none;
+  margin-bottom: 16px;
+}
+.modal-box input:focus { border-color: #1890ff; }
+.modal-btns { display: flex; gap: 10px; }
+.modal-btns .btn { flex: 1; }
+</style>
+</head>
+<body>
+
+<div class="error-banner" id="errorBanner"></div>
+
+<div class="modal-overlay" id="portModal">
+  <div class="modal-box">
+    <h3>设置 SSH 端口</h3>
+    <input type="number" id="portInput" placeholder="1 - 65535" min="1" max="65535">
+    <div class="modal-btns">
+      <button class="btn btn-outline" onclick="closePortModal()">取消</button>
+      <button class="btn btn-primary" onclick="confirmPort()">确定</button>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2><span class="status-dot unknown" id="statusDot"></span> OpenSSH 服务</h2>
+  <div class="info-row">
+    <span class="info-label">状态</span>
+    <span class="info-value" id="svcStatus">检查中...</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">端口</span>
+    <span class="info-value clickable" id="portDisplay" onclick="editPort()">22</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">密码状态</span>
+    <span class="info-value" id="pwStatus">检查中...</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">版本</span>
+    <span class="info-value" id="verInfo">检查中...</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">开机自启</span>
+    <span class="info-value" id="autostartStatus">检查中...</span>
+  </div>
+  <div style="margin-top: 16px; display: flex; gap: 10px;">
+    <button class="btn btn-warning" style="flex:1" id="restartBtn" onclick="restartSSH()">重启 SSH</button>
+    <button class="btn btn-danger" style="flex:1" id="stopBtn" onclick="toggleSSH()">停止 SSH</button>
+  </div>
+  <div style="margin-top: 10px;">
+    <button class="btn btn-outline" style="width:100%" onclick="checkStatus()">刷新状态</button>
+  </div>
+  <div class="result" id="sshResult"></div>
+</div>
+
+<div class="card">
+  <h2>⚙️ 开机自启动</h2>
+  <p class="section-title">控制重启后是否自动启动 SSH 服务</p>
+  <button class="btn btn-green" id="autostartBtn" onclick="toggleAutostart()">检查中...</button>
+  <div class="result" id="autostartResult"></div>
+</div>
+
+<div class="card">
+  <h2>🔑 修改密码</h2>
+  <p class="section-title">首次启动默认密码: 1234，请及时修改</p>
+  <input type="password" id="newPass" placeholder="输入新密码">
+  <input type="password" id="confirmPass" placeholder="再次输入新密码">
+  <button class="btn btn-primary" id="changeBtn" onclick="changePassword()">确认修改</button>
+  <div class="result" id="changeResult"></div>
+</div>
+
+<div class="card">
+  <h2>🚀 SFTP 传输优化</h2>
+  <p class="section-title">基于 OpenSSH 官方文档的客户端配置建议</p>
+  <div style="font-size:13px; line-height:1.8; color:#555;">
+    <b>命令行 sftp (推荐):</b><br>
+    <code style="display:block; background:#f5f5f5; padding:8px; border-radius:6px; margin:4px 0; font-size:12px; word-break:break-all;">
+      sftp -B 262144 -R 128 -c aes256-gcm@openssh.com root@&lt;IP&gt;
+    </code>
+    <b>参数说明:</b><br>
+    - <code>-B 262144</code>: 缓冲区 256KB (默认 32KB)<br>
+    - <code>-R 128</code>: 并发请求数 128 (默认 64)<br>
+    - <code>-c aes256-gcm@openssh.com</code>: AES-GCM 加密<br><br>
+    <b>WinSCP:</b> 传输设置 → 缓冲区 256KB, 并发传输 4-8<br>
+    <b>FileZilla:</b> 设置 → 传输 → 并发传输 4-8<br><br>
+    <b>服务端配置:</b><br>
+    - sftp-server <code>-u 0002</code> (umask, 文件权限 664/775)<br>
+    - 加密: AES-256-GCM / ChaCha20-Poly1305<br>
+    - OpenSSH 9.7p1 + OpenSSL 3.3.0 静态编译
+  </div>
+</div>
+
+<script>
+// ========== KernelSU/APatch WebUI exec API ==========
+var cbCounter = 0;
+var MODID = 'openssh_ssh_sftp';
+var MODDIR = '/data/adb/modules/' + MODID;
+
+function exec(cmd, callback) {
+  var globalObj = null;
+  if (typeof ksu !== 'undefined' && ksu.exec) {
+    globalObj = ksu;
+  } else if (typeof apatch !== 'undefined' && apatch.exec) {
+    globalObj = apatch;
+  }
+  if (!globalObj) {
+    showError('未检测到 WebUI API。请使用 KernelSU/APatch 管理器打开。');
+    callback(-1, '', 'No WebUI API');
+    return;
+  }
+  var cbName = 'exec_cb_' + Date.now() + '_' + (cbCounter++);
+  window[cbName] = function(errno, stdout, stderr) {
+    try { callback(errno || 0, stdout || '', stderr || ''); }
+    finally { delete window[cbName]; }
+  };
+  try { globalObj.exec(cmd, '{}', cbName); }
+  catch(e) { delete window[cbName]; callback(-1, '', 'exec error: ' + e.message); }
+}
+
+function showError(msg) {
+  var banner = document.getElementById('errorBanner');
+  banner.textContent = msg;
+  banner.classList.add('show');
+}
+
+function showResult(el, type, msg) {
+  el.className = 'result ' + type + ' show';
+  el.textContent = msg;
+}
+
+// ========== 状态检查 ==========
+function checkStatus() {
+  exec('sh ' + MODDIR + '/restart.sh status', function(errno, stdout) {
+    var dot = document.getElementById('statusDot');
+    var status = document.getElementById('svcStatus');
+    var stopBtn = document.getElementById('stopBtn');
+    var out = (stdout || '').trim();
+    if (out.indexOf('RUNNING') >= 0) {
+      var pid = out.split(':')[1] || '';
+      dot.className = 'status-dot ok';
+      status.className = 'info-value ok';
+      status.textContent = '运行中 (PID: ' + pid + ')';
+      stopBtn.textContent = '停止 SSH';
+      stopBtn.className = 'btn btn-danger';
+    } else {
+      dot.className = 'status-dot err';
+      status.className = 'info-value err';
+      status.textContent = '未运行';
+      stopBtn.textContent = '启动 SSH';
+      stopBtn.className = 'btn btn-primary';
+    }
+  });
+
+  // 端口
+  exec('cat /data/adb/openssh/.port 2>/dev/null || echo 22', function(errno, stdout) {
+    document.getElementById('portDisplay').textContent = (stdout || '22').trim();
+  });
+
+  // 密码状态 - 检查是否还是默认密码
+  exec('grep "^root:" /data/adb/openssh/etc/shadow 2>/dev/null | grep -c "defaultsalt"', function(errno, stdout) {
+    var el = document.getElementById('pwStatus');
+    if ((stdout || '').trim() === '1') {
+      el.className = 'info-value err';
+      el.textContent = '默认密码 (1234)';
+    } else {
+      el.className = 'info-value ok';
+      el.textContent = '已修改';
+    }
+  });
+
+  // 版本信息 - 使用 /data/adb/openssh/bin/sshd
+  exec('/data/adb/openssh/bin/sshd -V 2>&1 || echo "OpenSSH 9.7p1"', function(errno, stdout, stderr) {
+    var ver = ((stderr || '') + (stdout || '')).trim();
+    var lines = ver.split('\n');
+    document.getElementById('verInfo').textContent = lines[0] || 'OpenSSH 9.7p1';
+  });
+
+  // 开机自启
+  exec('test -f /data/adb/openssh/.no_autostart && echo off || echo on', function(errno, stdout) {
+    var isOn = (stdout || '').trim() === 'on';
+    updateAutostartUI(isOn);
+  });
+}
+
+// ========== 端口修改 ==========
+function editPort() {
+  var current = document.getElementById('portDisplay').textContent;
+  document.getElementById('portInput').value = current;
+  document.getElementById('portModal').classList.add('show');
+  setTimeout(function() {
+    var inp = document.getElementById('portInput');
+    inp.focus();
+    inp.select();
+  }, 100);
+}
+
+function closePortModal() {
+  document.getElementById('portModal').classList.remove('show');
+}
+
+function confirmPort() {
+  var newPort = parseInt(document.getElementById('portInput').value);
+  if (isNaN(newPort) || newPort < 1 || newPort > 65535) {
+    var inp = document.getElementById('portInput');
+    inp.style.borderColor = '#ff4d4f';
+    setTimeout(function() { inp.style.borderColor = '#e8e8e8'; }, 1500);
+    return;
+  }
+  closePortModal();
+  exec('echo ' + newPort + ' > /data/adb/openssh/.port', function() {
+    checkStatus();
+    restartSSH();
+  });
+}
+
+// ========== 开机自启 ==========
+var autostartOn = true;
+function updateAutostartUI(isOn) {
+  autostartOn = isOn;
+  var btn = document.getElementById('autostartBtn');
+  var status = document.getElementById('autostartStatus');
+  if (isOn) {
+    btn.className = 'btn btn-green';
+    btn.textContent = '已开启 (点击关闭)';
+    status.className = 'info-value ok';
+    status.textContent = '已开启';
+  } else {
+    btn.className = 'btn btn-gray';
+    btn.textContent = '已关闭 (点击开启)';
+    status.className = 'info-value err';
+    status.textContent = '已关闭';
+  }
+}
+function toggleAutostart() {
+  var result = document.getElementById('autostartResult');
+  if (autostartOn) {
+    exec('touch /data/adb/openssh/.no_autostart && echo ok', function(errno, stdout) {
+      if ((stdout || '').trim() === 'ok') {
+        updateAutostartUI(false);
+        showResult(result, 'success', '已关闭开机自启');
+      }
+    });
+  } else {
+    exec('rm -f /data/adb/openssh/.no_autostart && echo ok', function(errno, stdout) {
+      if ((stdout || '').trim() === 'ok') {
+        updateAutostartUI(true);
+        showResult(result, 'success', '已开启开机自启');
+      }
+    });
+  }
+}
+
+// ========== 修改密码 ==========
+function changePassword() {
+  var newPass = document.getElementById('newPass').value;
+  var confirmPass = document.getElementById('confirmPass').value;
+  var result = document.getElementById('changeResult');
+  var btn = document.getElementById('changeBtn');
+  if (!newPass) { showResult(result, 'error', '密码不能为空'); return; }
+  if (newPass.length < 4) { showResult(result, 'error', '密码至少 4 位'); return; }
+  if (newPass !== confirmPass) { showResult(result, 'error', '两次输入的密码不一致'); return; }
+  btn.disabled = true;
+  btn.textContent = '修改中...';
+  var cmd = "printf '%s' '" + newPass.replace(/'/g, "'\\''") + "' | sh " + MODDIR + "/changepw.sh 2>&1";
+  exec(cmd, function(errno, stdout, stderr) {
+    btn.disabled = false;
+    btn.textContent = '确认修改';
+    var output = ((stdout || '') + ' ' + (stderr || '')).trim();
+    if (output.indexOf('OK') >= 0) {
+      showResult(result, 'success', '密码修改成功！');
+      document.getElementById('newPass').value = '';
+      document.getElementById('confirmPass').value = '';
+      checkStatus();
+    } else {
+      showResult(result, 'error', '修改失败: ' + output);
+    }
+  });
+}
+
+// ========== 重启/停止/启动 SSH ==========
+function restartSSH() {
+  var btn = document.getElementById('restartBtn');
+  var result = document.getElementById('sshResult');
+  btn.disabled = true;
+  btn.textContent = '重启中...';
+  exec('sh ' + MODDIR + '/restart.sh restart 2>&1', function(errno, stdout) {
+    btn.disabled = false;
+    btn.textContent = '重启 SSH';
+    var out = (stdout || '').trim();
+    if (out.indexOf('STARTED') >= 0) {
+      showResult(result, 'success', 'SSH 重启成功');
+    } else {
+      showResult(result, 'error', '重启失败: ' + out);
+    }
+    checkStatus();
+  });
+}
+
+function toggleSSH() {
+  var btn = document.getElementById('stopBtn');
+  var result = document.getElementById('sshResult');
+  var isRunning = btn.textContent.indexOf('停止') >= 0;
+  btn.disabled = true;
+  if (isRunning) {
+    btn.textContent = '停止中...';
+    exec('sh ' + MODDIR + '/restart.sh stop 2>&1', function(errno, stdout) {
+      btn.disabled = false;
+      showResult(result, 'success', 'SSH 已停止');
+      checkStatus();
+    });
+  } else {
+    btn.textContent = '启动中...';
+    exec('sh ' + MODDIR + '/restart.sh start 2>&1', function(errno, stdout) {
+      btn.disabled = false;
+      var out = (stdout || '').trim();
+      if (out.indexOf('STARTED') >= 0) {
+        showResult(result, 'success', 'SSH 已启动');
+      } else {
+        showResult(result, 'error', '启动失败: ' + out);
+      }
+      checkStatus();
+    });
+  }
+}
+
+// ========== 初始化 ==========
+checkStatus();
+</script>
+</body>
+</html>

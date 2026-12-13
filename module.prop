@@ -1,0 +1,6 @@
+id=openssh_ssh_sftp
+name=OpenSSH SSH/SFTP Server (Static)
+version=v9.7p1-static-a16-v3
+versionCode=4
+author=muort
+description=OpenSSH 9.7p1 SSH/SFTP服务器（静态编译，OpenSSL 3.3.0）+SFTP支持+密码管理+WebUI。使用pkgforge-dev静态二进制，无需Termux。支持AES-GCM硬件加速、密码认证、公钥认证、开机自启。Android 11-16兼容。二进制补丁：sshd通过/dev/符号链接读取密码文件，完全不依赖/system目录，无需mount操作。默认密码: 1234
